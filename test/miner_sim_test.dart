@@ -1,0 +1,175 @@
+import 'package:active_miner/game/config.dart';
+import 'package:active_miner/game/miner_sim.dart';
+import 'package:active_miner/game/save_data.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Runs the sim for [seconds] of game time.
+void run(MinerSim s, double seconds) {
+  for (var t = 0.0; t < seconds; t += 0.016) {
+    s.update(0.016);
+  }
+}
+
+MinerSim fresh({int seed = 7}) {
+  final s = MinerSim(SaveData(seed: seed));
+  // Make mining quick and deterministic for tests.
+  s.data.levels[UpgradeKind.drill] = 20;
+  return s;
+}
+
+/// Clears a vertical shaft of solid cells so tests are not at the mercy of RNG.
+void carve(MinerSim s, int x, int fromY, int toY) {
+  for (var y = fromY; y <= toY; y++) {
+    s.world.set(x, y, cellAir);
+  }
+}
+
+void main() {
+  test('digging down collects ore and moves the robot', () {
+    final s = fresh();
+    s.pressDir(Dir.down);
+    run(s, 6);
+    expect(s.y, greaterThan(2));
+    expect(s.energy, lessThan(s.maxEnergy));
+    s.releaseAll();
+  });
+
+  test('robot does not walk off the world', () {
+    final s = fresh();
+    s.pressDir(Dir.left);
+    run(s, 10);
+    expect(s.x, 0);
+    expect(s.y, 0);
+  });
+
+  test('falling too far kills, short falls do not', () {
+    final s = fresh();
+    s.data.levels[UpgradeKind.shocks] = 1; // safe fall = 3
+    carve(s, spawnX, 1, 3);
+    s.y = 0;
+    s.pressDir(Dir.down);
+    s.releaseDir(Dir.down);
+    run(s, 2);
+    expect(s.phase, Phase.playing);
+
+    final s2 = fresh();
+    s2.data.levels[UpgradeKind.shocks] = 1;
+    carve(s2, spawnX, 1, 12);
+    s2.pressDir(Dir.down);
+    s2.releaseDir(Dir.down);
+    run(s2, 3);
+    expect(s2.phase, Phase.dead);
+    expect(s2.deathCause, DeathCause.fall);
+  });
+
+  test('climbing consumes a ladder per step and returns to the surface', () {
+    final s = fresh();
+    carve(s, spawnX, 1, 3);
+    s.y = 3;
+    s.drawY = 3;
+    s.world.set(spawnX, 3, cellAir | flagLadder);
+    s.pressDir(Dir.up);
+    run(s, 4);
+    expect(s.y, 0);
+    // Arriving restocks.
+    expect(s.ladders, s.maxLadders);
+  });
+
+  test('loose stone falls after mining below it and crushes the robot', () {
+    final s = fresh();
+    for (var y = 1; y <= 8; y++) {
+      s.world.set(spawnX, y, cellDirt);
+    }
+    s.world.set(spawnX, 5, cellStone);
+    s.world.set(spawnX, 6, cellAir);
+    s.world.set(spawnX, 7, cellAir | flagLadder); // robot hangs here
+    s.y = 7;
+    s.drawY = 7;
+    s.stoneTimers[spawnX + 5 * worldWidth] = 0.1;
+    run(s, 3);
+    expect(s.phase, Phase.dead);
+    expect(s.deathCause, DeathCause.crushed);
+  });
+
+  test('a pillar protects the cell from falling stone', () {
+    final s = fresh();
+    for (var y = 1; y <= 8; y++) {
+      s.world.set(spawnX, y, cellDirt);
+    }
+    s.world.set(spawnX, 5, cellStone);
+    s.world.set(spawnX, 6, cellAir | flagPillar);
+    s.y = 6;
+    s.drawY = 6;
+    s.world.set(spawnX, 7, cellDirt);
+    s.stoneTimers[spawnX + 5 * worldWidth] = 0.1;
+    run(s, 3);
+    expect(s.phase, Phase.playing);
+    expect(s.world.base(spawnX, 5), cellStone);
+  });
+
+  test('stone settles on solid ground', () {
+    final s = fresh();
+    for (var y = 1; y <= 10; y++) {
+      s.world.set(spawnX + 3, y, cellDirt);
+    }
+    s.world.set(spawnX + 3, 3, cellStone);
+    for (var y = 4; y <= 7; y++) {
+      s.world.set(spawnX + 3, y, cellAir);
+    }
+    s.stoneTimers[(spawnX + 3) + 3 * worldWidth] = 0.1;
+    run(s, 3);
+    expect(s.world.base(spawnX + 3, 7), cellStone);
+    expect(s.world.base(spawnX + 3, 3), cellAir);
+    expect(s.falling, isEmpty);
+  });
+
+  test('battery depletion recalls the robot and loses half the ore', () {
+    final s = fresh();
+    s.data.inventory[0] = 10;
+    s.y = 5;
+    s.energy = 0.1;
+    s.world.set(spawnX, 5, cellAir | flagLadder);
+    s.world.set(spawnX, 6, cellDirt);
+    s.pressDir(Dir.right);
+    s.world.set(spawnX + 1, 5, cellDirt);
+    run(s, 3);
+    expect(s.phase, Phase.dead);
+    expect(s.deathCause, DeathCause.battery);
+    expect(s.data.inventory[0], 5);
+    s.respawn();
+    expect(s.y, 0);
+    expect(s.energy, s.maxEnergy);
+  });
+
+  test('selling, buying and prestige math', () {
+    final s = fresh();
+    s.data.inventory[Ore.ruby.index] = 2;
+    expect(s.inventoryValue, 360);
+    expect(s.sellAll(), 360);
+    expect(s.money, 360);
+    final cost = s.upgradeCost(UpgradeKind.backpack);
+    expect(s.buy(UpgradeKind.backpack), isTrue);
+    expect(s.money, 360 - cost);
+    expect(s.level(UpgradeKind.backpack), 2);
+    s.data.deepest = 100;
+    expect(s.canReboot, isTrue);
+    s.reboot();
+    expect(s.prestige, 1);
+    expect(s.money, 0);
+    expect(s.level(UpgradeKind.backpack), 1);
+    expect(s.oreMultiplier, 1.25);
+  });
+
+  test('save data round-trips', () {
+    final s = fresh();
+    s.world.set(spawnX, 1, cellAir);
+    s.data.money = 123;
+    s.data.inventory[2] = 4;
+    final json = s.snapshot().encode();
+    final back = SaveData.decode(json)!;
+    expect(back.money, 123);
+    expect(back.inventory[2], 4);
+    expect(back.mods, s.data.mods);
+    expect(SaveData.decode('not json'), isNull);
+  });
+}

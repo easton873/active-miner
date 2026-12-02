@@ -1,0 +1,536 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import 'config.dart';
+import 'save_data.dart';
+import 'world.dart';
+
+enum Phase { playing, dead }
+
+enum DeathCause { crushed, fall, battery, selfDestruct }
+
+class FallingStone {
+  FallingStone(this.x, this.y);
+  final int x;
+  double y; // fractional row (top edge of the stone)
+  double vy = 0;
+}
+
+/// Pure game logic: no rendering, no Flutter widgets. Driven by [update].
+class MinerSim extends ChangeNotifier {
+  MinerSim(SaveData save) {
+    _apply(save);
+  }
+
+  late SaveData data;
+  late World world;
+
+  // --- Robot -------------------------------------------------------------
+  int x = spawnX;
+  int y = 0;
+  double energy = 0;
+  int ladders = 0;
+  int pillars = 0;
+  Dir facing = Dir.right;
+  double drawX = spawnX.toDouble();
+  double drawY = 0;
+
+  // --- Mining ------------------------------------------------------------
+  int? mineX;
+  int? mineY;
+  double mineProgress = 0;
+  bool get isMining => mineX != null;
+
+  // --- World dynamics ----------------------------------------------------
+  final List<FallingStone> falling = [];
+  final Map<int, double> stoneTimers = {};
+
+  // --- Status ------------------------------------------------------------
+  Phase phase = Phase.playing;
+  DeathCause? deathCause;
+  int oreLost = 0;
+  bool paused = false;
+  double time = 0;
+  double deathTime = 0;
+  double get deathX => drawX;
+  double get deathY => drawY;
+
+  String? message;
+  double _messageUntil = 0;
+
+  /// Set by the app to persist a snapshot.
+  void Function(SaveData)? onSave;
+
+  final List<Dir> _held = [];
+  Dir? _pending;
+  double _cooldown = 0;
+  int _fallCount = 0;
+  bool _underground = false;
+  double _notifyAcc = 0;
+  double _saveAcc = 0;
+
+  // ---------------------------------------------------------------------
+  // Derived stats
+  // ---------------------------------------------------------------------
+
+  int level(UpgradeKind k) => data.levels[k]!;
+  double _val(UpgradeKind k) => upgradeDefs[k]!.valueAt(level(k));
+
+  double get drillPower => _val(UpgradeKind.drill);
+  double get maxEnergy => _val(UpgradeKind.battery);
+  int get backpackCap => _val(UpgradeKind.backpack).round();
+  int get maxLadders => _val(UpgradeKind.ladders).round();
+  int get maxPillars => _val(UpgradeKind.pillars).round();
+  int get safeFall => _val(UpgradeKind.shocks).round();
+
+  int get money => data.money;
+  int get depth => y;
+  int get deepest => data.deepest;
+  int get prestige => data.prestige;
+  double get oreMultiplier => prestigeMultiplier(data.prestige);
+  bool get onSurface => y == 0;
+  int get inventoryCount => data.inventory.fold(0, (a, b) => a + b);
+  bool get backpackFull => inventoryCount >= backpackCap;
+
+  int get inventoryValue {
+    var total = 0.0;
+    for (var i = 0; i < Ore.values.length; i++) {
+      total += data.inventory[i] * Ore.values[i].value;
+    }
+    return (total * oreMultiplier).round();
+  }
+
+  bool get canReboot => data.deepest >= rebootDepthFor(data.prestige);
+  int get rebootDepth => rebootDepthFor(data.prestige);
+
+  // ---------------------------------------------------------------------
+  // Setup / persistence
+  // ---------------------------------------------------------------------
+
+  void _apply(SaveData save) {
+    data = save;
+    world = World(save.seed, mods: save.mods);
+    x = save.x.clamp(0, worldWidth - 1);
+    y = math.max(0, save.y);
+    energy = save.energy < 0 ? maxEnergy : math.min(save.energy, maxEnergy);
+    ladders = save.ladders < 0 ? maxLadders : save.ladders;
+    pillars = save.pillars < 0 ? maxPillars : save.pillars;
+    drawX = x.toDouble();
+    drawY = y.toDouble();
+    _underground = y > 0;
+    falling.clear();
+    stoneTimers.clear();
+    _held.clear();
+    _pending = null;
+    _fallCount = 0;
+    _cooldown = 0;
+    _stopMining();
+    phase = Phase.playing;
+    // Any stone left hanging over a dug-out cell gets re-checked.
+    for (final k in save.mods.keys.toList()) {
+      if (world.base(k % worldWidth, k ~/ worldWidth) == cellAir) {
+        _checkAbove(k % worldWidth, k ~/ worldWidth);
+      }
+    }
+  }
+
+  SaveData snapshot() {
+    // Settle in-flight stones so nothing disappears.
+    for (final f in falling) {
+      final row = f.y.floor();
+      if (world.base(f.x, row) == cellAir) world.set(f.x, row, cellStone);
+    }
+    falling.clear();
+    data
+      ..x = x
+      ..y = y
+      ..energy = energy
+      ..ladders = ladders
+      ..pillars = pillars;
+    return data;
+  }
+
+  void save() => onSave?.call(snapshot());
+
+  /// Lets the UI request a rebuild after changing [paused] etc.
+  void refresh() => notifyListeners();
+
+  void newGame() {
+    final seed = math.Random().nextInt(1 << 30);
+    _apply(SaveData(seed: seed, autoSell: data.autoSell, bestEver: data.bestEver));
+    save();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------
+  // Input
+  // ---------------------------------------------------------------------
+
+  void pressDir(Dir d) {
+    _held.remove(d);
+    _held.add(d);
+    _pending = d;
+  }
+
+  void releaseDir(Dir d) => _held.remove(d);
+
+  void releaseAll() {
+    _held.clear();
+    _pending = null;
+  }
+
+  void togglePillar() {
+    if (phase != Phase.playing || paused) return;
+    if (y == 0) {
+      toast('Pillars are for tunnels. Dig down first!');
+      return;
+    }
+    final cell = world.get(x, y);
+    if ((cell & flagPillar) != 0) {
+      world.set(x, y, cell & ~flagPillar);
+      pillars++;
+      _checkAbove(x, y);
+    } else if (pillars > 0) {
+      world.set(x, y, cell | flagPillar);
+      pillars--;
+    } else {
+      toast('Out of pillars');
+    }
+    notifyListeners();
+  }
+
+  void selfDestruct() {
+    if (phase != Phase.playing || y == 0) return;
+    _die(DeathCause.selfDestruct);
+  }
+
+  // ---------------------------------------------------------------------
+  // Shop actions
+  // ---------------------------------------------------------------------
+
+  int upgradeCost(UpgradeKind k) => upgradeDefs[k]!.costFor(level(k));
+  bool isMaxed(UpgradeKind k) => level(k) >= upgradeDefs[k]!.maxLevel;
+  bool canAfford(UpgradeKind k) => !isMaxed(k) && money >= upgradeCost(k);
+
+  bool buy(UpgradeKind k) {
+    if (!canAfford(k)) return false;
+    data.money -= upgradeCost(k);
+    data.levels[k] = level(k) + 1;
+    // Top up consumables so the purchase is felt immediately on the surface.
+    if (onSurface) _restock();
+    save();
+    notifyListeners();
+    return true;
+  }
+
+  int sellAll() {
+    final total = inventoryValue;
+    if (total > 0) {
+      data.money += total;
+      data.inventory.fillRange(0, data.inventory.length, 0);
+      save();
+      notifyListeners();
+    }
+    return total;
+  }
+
+  void setAutoSell(bool v) {
+    data.autoSell = v;
+    notifyListeners();
+  }
+
+  /// Prestige: wipe progress for a permanent ore-value bonus.
+  void reboot() {
+    if (!canReboot) return;
+    final next = SaveData(
+      seed: math.Random().nextInt(1 << 30),
+      prestige: data.prestige + 1,
+      bestEver: data.bestEver,
+      autoSell: data.autoSell,
+    );
+    _apply(next);
+    toast('Rebooted! Ore now sells for ${(oreMultiplier * 100).round()}%.');
+    save();
+    notifyListeners();
+  }
+
+  void respawn() {
+    if (phase != Phase.dead) return;
+    x = spawnX;
+    y = 0;
+    drawX = x.toDouble();
+    drawY = 0;
+    phase = Phase.playing;
+    _underground = false;
+    _fallCount = 0;
+    _cooldown = 0;
+    releaseAll();
+    _arriveSurface();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------
+  // Main loop
+  // ---------------------------------------------------------------------
+
+  void update(double dt) {
+    dt = math.min(dt, 0.05);
+    final k = math.min(1.0, dt * 22);
+    if (phase == Phase.playing) {
+      drawX += (x - drawX) * k;
+      drawY += (y - drawY) * k;
+    }
+    if (paused) return;
+
+    time += dt;
+    _updateStoneTimers(dt);
+    _updateFalling(dt);
+    if (phase == Phase.playing) _updateRobot(dt);
+
+    _notifyAcc += dt;
+    if (_notifyAcc >= 0.1) {
+      _notifyAcc = 0;
+      if (message != null && time > _messageUntil) message = null;
+      notifyListeners();
+    }
+    _saveAcc += dt;
+    if (_saveAcc >= 20) {
+      _saveAcc = 0;
+      if (phase == Phase.playing) save();
+    }
+  }
+
+  void _updateRobot(double dt) {
+    _cooldown -= dt;
+
+    if (_cooldown <= 0) {
+      if (_shouldFall()) {
+        y++;
+        _fallCount++;
+        _cooldown = fallInterval;
+        _stopMining();
+        _noteDepth();
+        return;
+      } else if (_fallCount > 0) {
+        final f = _fallCount;
+        _fallCount = 0;
+        if (f > safeFall) {
+          _die(DeathCause.fall);
+          return;
+        }
+      }
+    }
+    if (_cooldown > 0) return;
+
+    final dir = _pending ?? (_held.isEmpty ? null : _held.last);
+    _pending = null;
+    if (dir == null) {
+      _stopMining();
+      return;
+    }
+    if (dir == Dir.left || dir == Dir.right) facing = dir;
+
+    final tx = x + dir.dx;
+    final ty = y + dir.dy;
+    if (!world.inBounds(tx, ty) || tx < 0 || tx >= worldWidth) {
+      _stopMining();
+      return;
+    }
+
+    if (world.isSolid(tx, ty)) {
+      _mine(tx, ty, dt);
+      return;
+    }
+    _stopMining();
+
+    if (dir == Dir.up && !world.hasLadder(x, y)) {
+      if (ladders <= 0) {
+        toast('Out of ladders!');
+        return;
+      }
+      ladders--;
+      world.set(x, y, world.get(x, y) | flagLadder);
+    }
+
+    final wasSurface = y == 0;
+    x = tx;
+    y = ty;
+    _cooldown = moveInterval;
+    if (!(wasSurface && y == 0)) _spend(energyPerStep);
+    _noteDepth();
+    if (y == 0 && _underground) _arriveSurface();
+  }
+
+  bool _shouldFall() {
+    if (y == 0) return false;
+    if (world.hasLadder(x, y)) return false;
+    if (world.isSolid(x, y + 1)) return false;
+    if (world.hasLadder(x, y + 1)) return false;
+    return true;
+  }
+
+  void _noteDepth() {
+    if (y > 0) _underground = true;
+    if (y > data.deepest) data.deepest = y;
+    if (y > data.bestEver) data.bestEver = y;
+  }
+
+  // --- Mining ------------------------------------------------------------
+
+  void _stopMining() {
+    mineX = null;
+    mineY = null;
+    mineProgress = 0;
+  }
+
+  void _mine(int tx, int ty, double dt) {
+    if (mineX != tx || mineY != ty) {
+      mineX = tx;
+      mineY = ty;
+      mineProgress = 0;
+    }
+    final cell = world.get(tx, ty);
+    mineProgress += dt * drillPower / hardness(ty, cell);
+    if (mineProgress < 1) return;
+
+    final b = cell & baseMask;
+    if (b >= cellOreStart) {
+      if (backpackFull) {
+        toast('Backpack full! Ore lost.');
+      } else {
+        data.inventory[b - cellOreStart]++;
+      }
+    }
+    world.set(tx, ty, cellAir);
+    _stopMining();
+    _cooldown = 0.03;
+    _checkAbove(tx, ty);
+    _spend(energyPerBlock);
+  }
+
+  // --- Energy ------------------------------------------------------------
+
+  void _spend(double amount) {
+    if (y == 0) return;
+    energy -= amount;
+    if (energy <= 0 && phase == Phase.playing) {
+      energy = 0;
+      _die(DeathCause.battery);
+    }
+  }
+
+  // --- Stones ------------------------------------------------------------
+
+  /// A cell at [cx],[cy] just became empty: any stone above it is now loose.
+  void _checkAbove(int cx, int cy) {
+    if (cy - 1 < 1) return;
+    if (world.base(cx, cy - 1) == cellStone) {
+      stoneTimers.putIfAbsent(World.keyOf(cx, cy - 1), () => stoneWarnTime);
+    }
+  }
+
+  void _updateStoneTimers(double dt) {
+    if (stoneTimers.isEmpty) return;
+    for (final key in stoneTimers.keys.toList()) {
+      final left = stoneTimers[key]! - dt;
+      if (left > 0) {
+        stoneTimers[key] = left;
+        continue;
+      }
+      stoneTimers.remove(key);
+      final sx = key % worldWidth;
+      final sy = key ~/ worldWidth;
+      if (world.base(sx, sy) == cellStone && _stoneCanEnter(sx, sy + 1)) {
+        world.set(sx, sy, cellAir);
+        falling.add(FallingStone(sx, sy.toDouble()));
+        _checkAbove(sx, sy);
+      }
+    }
+  }
+
+  bool _stoneCanEnter(int sx, int sy) =>
+      !world.isSolid(sx, sy) && !world.hasPillar(sx, sy);
+
+  void _updateFalling(double dt) {
+    if (falling.isEmpty) return;
+    for (final f in falling.toList()) {
+      f.vy = math.min(f.vy + 40 * dt, 16);
+      final target = f.y + f.vy * dt;
+      var cell = f.y.floor();
+      var landed = false;
+      while (target.floor() > cell) {
+        if (!_stoneCanEnter(f.x, cell + 1)) {
+          landed = true;
+          break;
+        }
+        cell++;
+        // Falling stones smash ladders in their way.
+        final c = world.get(f.x, cell);
+        if ((c & flagLadder) != 0) world.set(f.x, cell, c & ~flagLadder);
+        if (phase == Phase.playing && x == f.x && y == cell) {
+          _die(DeathCause.crushed);
+        }
+      }
+      if (landed) {
+        world.set(f.x, cell, cellStone);
+        falling.remove(f);
+      } else {
+        f.y = target;
+        if (phase == Phase.playing && x == f.x && y == cell) {
+          _die(DeathCause.crushed);
+        }
+      }
+    }
+  }
+
+  // --- Surface / death ---------------------------------------------------
+
+  void _restock() {
+    energy = maxEnergy;
+    ladders = maxLadders;
+    pillars = maxPillars;
+  }
+
+  void _arriveSurface() {
+    _underground = false;
+    _restock();
+    _stopMining();
+    if (data.autoSell) {
+      final got = sellAll();
+      if (got > 0) toast('Sold ore for \$$got');
+    }
+    save();
+  }
+
+  void _die(DeathCause cause) {
+    if (phase == Phase.dead) return;
+    phase = Phase.dead;
+    deathCause = cause;
+    deathTime = time;
+    releaseAll();
+    _stopMining();
+    final before = inventoryCount;
+    if (cause == DeathCause.battery) {
+      for (var i = 0; i < data.inventory.length; i++) {
+        data.inventory[i] = (data.inventory[i] * (1 - batteryLossFraction)).ceil();
+      }
+    } else {
+      data.inventory.fillRange(0, data.inventory.length, 0);
+    }
+    oreLost = before - inventoryCount;
+    // The sprite stays where the robot died (drawX/drawY); logic resets.
+    x = spawnX;
+    y = 0;
+    save();
+    notifyListeners();
+  }
+
+  // --- Messages ----------------------------------------------------------
+
+  void toast(String text) {
+    if (message == text && time < _messageUntil) return;
+    message = text;
+    _messageUntil = time + 2.2;
+  }
+}
