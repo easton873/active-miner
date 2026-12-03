@@ -73,6 +73,8 @@ class _MenuPanelState extends State<MenuPanel> {
                     'Tips\n'
                     '• Mining a block frees any stone above it. Loose stones wobble, then fall.\n'
                     '• Pillars stop stones falling into your tunnel.\n'
+                    '• Stones need a stone destroyer to mine; each one is used up.\n'
+                    '• Tap a direction to keep digging until the block breaks, tap again to step in. Hold to keep going.\n'
                     '• Climbing uses a ladder per step. Out of battery? You lose half your ore.',
                     style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
                   ),

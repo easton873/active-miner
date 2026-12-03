@@ -144,12 +144,14 @@ class _StatsPanel extends StatelessWidget {
                 : '${sim.inventoryCount}/${sim.backpackCap}',
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _Chip(icon: Icons.stairs, text: '${sim.ladders}'),
-              const SizedBox(width: 8),
               _Chip(icon: Icons.vertical_align_center, text: '${sim.pillars}'),
-              const Spacer(),
+              _Chip(icon: Icons.broken_image, text: '${sim.destroyers}'),
               if (sim.inventoryValue > 0)
                 Text('~\$${_fmt(sim.inventoryValue)}',
                     style: const TextStyle(color: kAmber, fontSize: 12)),

@@ -18,6 +18,7 @@ class SaveData {
     this.energy = -1,
     this.ladders = -1,
     this.pillars = -1,
+    this.destroyers = -1,
     Map<int, int>? mods,
   })  : levels = levels ?? {for (final k in UpgradeKind.values) k: 1},
         inventory = inventory ?? List<int>.filled(Ore.values.length, 0),
@@ -38,6 +39,7 @@ class SaveData {
   double energy;
   int ladders;
   int pillars;
+  int destroyers;
 
   Map<int, int> mods;
 
@@ -56,6 +58,7 @@ class SaveData {
         'energy': energy,
         'ladders': ladders,
         'pillars': pillars,
+        'destroyers': destroyers,
         'mods': [for (final e in mods.entries) ...[e.key, e.value]],
       };
 
@@ -90,6 +93,7 @@ class SaveData {
         energy: (j['energy'] as num?)?.toDouble() ?? -1,
         ladders: j['ladders'] as int? ?? -1,
         pillars: j['pillars'] as int? ?? -1,
+        destroyers: j['destroyers'] as int? ?? -1,
         mods: mods,
       );
     } catch (_) {

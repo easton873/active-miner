@@ -32,6 +32,7 @@ class MinerSim extends ChangeNotifier {
   double energy = 0;
   int ladders = 0;
   int pillars = 0;
+  int destroyers = 0;
   Dir facing = Dir.right;
   double drawX = spawnX.toDouble();
   double drawY = 0;
@@ -40,6 +41,7 @@ class MinerSim extends ChangeNotifier {
   int? mineX;
   int? mineY;
   double mineProgress = 0;
+  Dir? _mineDir;
   bool get isMining => mineX != null;
 
   // --- World dynamics ----------------------------------------------------
@@ -82,6 +84,7 @@ class MinerSim extends ChangeNotifier {
   int get backpackCap => _val(UpgradeKind.backpack).round();
   int get maxLadders => _val(UpgradeKind.ladders).round();
   int get maxPillars => _val(UpgradeKind.pillars).round();
+  int get maxDestroyers => _val(UpgradeKind.destroyers).round();
   int get safeFall => _val(UpgradeKind.shocks).round();
 
   int get money => data.money;
@@ -116,6 +119,7 @@ class MinerSim extends ChangeNotifier {
     energy = save.energy < 0 ? maxEnergy : math.min(save.energy, maxEnergy);
     ladders = save.ladders < 0 ? maxLadders : save.ladders;
     pillars = save.pillars < 0 ? maxPillars : save.pillars;
+    destroyers = save.destroyers < 0 ? maxDestroyers : save.destroyers;
     drawX = x.toDouble();
     drawY = y.toDouble();
     _underground = y > 0;
@@ -147,7 +151,8 @@ class MinerSim extends ChangeNotifier {
       ..y = y
       ..energy = energy
       ..ladders = ladders
-      ..pillars = pillars;
+      ..pillars = pillars
+      ..destroyers = destroyers;
     return data;
   }
 
@@ -168,6 +173,8 @@ class MinerSim extends ChangeNotifier {
   // ---------------------------------------------------------------------
 
   void pressDir(Dir d) {
+    // Pressing a different direction cancels the current mine.
+    if (isMining && d != _mineDir) _stopMining();
     _held.remove(d);
     _held.add(d);
     _pending = d;
@@ -323,12 +330,11 @@ class MinerSim extends ChangeNotifier {
     }
     if (_cooldown > 0) return;
 
-    final dir = _pending ?? (_held.isEmpty ? null : _held.last);
+    // With no input, a started mine carries on until the block is gone.
+    final input = _pending ?? (_held.isEmpty ? null : _held.last);
+    final dir = input ?? _mineDir;
     _pending = null;
-    if (dir == null) {
-      _stopMining();
-      return;
-    }
+    if (dir == null) return;
     if (dir == Dir.left || dir == Dir.right) facing = dir;
 
     final tx = x + dir.dx;
@@ -339,10 +345,11 @@ class MinerSim extends ChangeNotifier {
     }
 
     if (world.isSolid(tx, ty)) {
-      _mine(tx, ty, dt);
+      _mine(tx, ty, dir, dt);
       return;
     }
     _stopMining();
+    if (input == null) return; // nothing to move into without a fresh input
 
     if (dir == Dir.up && !world.hasLadder(x, y)) {
       if (ladders <= 0) {
@@ -382,15 +389,23 @@ class MinerSim extends ChangeNotifier {
     mineX = null;
     mineY = null;
     mineProgress = 0;
+    _mineDir = null;
   }
 
-  void _mine(int tx, int ty, double dt) {
+  void _mine(int tx, int ty, Dir dir, double dt) {
+    final cell = world.get(tx, ty);
+    final isStone = (cell & baseMask) == cellStone;
+    if (isStone && destroyers <= 0) {
+      toast('Need a stone destroyer! Buy more in the shop.');
+      _stopMining();
+      return;
+    }
     if (mineX != tx || mineY != ty) {
       mineX = tx;
       mineY = ty;
+      _mineDir = dir;
       mineProgress = 0;
     }
-    final cell = world.get(tx, ty);
     mineProgress += dt * drillPower / hardness(ty, cell);
     if (mineProgress < 1) return;
 
@@ -402,6 +417,7 @@ class MinerSim extends ChangeNotifier {
         data.inventory[b - cellOreStart]++;
       }
     }
+    if (isStone) destroyers--;
     world.set(tx, ty, cellAir);
     _stopMining();
     _cooldown = 0.03;
@@ -490,6 +506,7 @@ class MinerSim extends ChangeNotifier {
     energy = maxEnergy;
     ladders = maxLadders;
     pillars = maxPillars;
+    destroyers = maxDestroyers;
   }
 
   void _arriveSurface() {

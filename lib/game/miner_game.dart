@@ -437,9 +437,11 @@ class _Scene extends Component with HasGameReference<MinerGame> {
 
   /// Underground it gets darker; a soft light follows the robot.
   void _drawLight(ui.Canvas canvas, ui.Rect r) {
+    // Pitch dark as soon as you leave the surface, light again on return.
     final depth = sim.drawY;
-    if (depth < 4) return;
-    final alpha = (math.min(1.0, (depth - 4) / 420) * 0.82);
+    final under = depth.clamp(0.0, 1.0);
+    if (under <= 0) return;
+    final alpha = under * (0.7 + 0.12 * math.min(1.0, depth / 420));
     final centre = ui.Offset((sim.drawX + 0.5) * tile, (sim.drawY + 0.5) * tile);
     _paint.shader = RadialGradient(
       colors: [

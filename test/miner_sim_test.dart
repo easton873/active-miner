@@ -172,4 +172,53 @@ void main() {
     expect(back.mods, s.data.mods);
     expect(SaveData.decode('not json'), isNull);
   });
+
+  test('tap keeps mining after release, second tap steps in', () {
+    final s = fresh();
+    s.data.levels[UpgradeKind.drill] = 1;
+    s.world.set(spawnX, 1, cellDirt);
+    s.pressDir(Dir.down);
+    s.releaseDir(Dir.down);
+    run(s, 0.05);
+    expect(s.isMining, isTrue);
+    run(s, 3);
+    expect(s.world.base(spawnX, 1), cellAir);
+    expect(s.y, 0); // did not move in by itself
+    s.pressDir(Dir.down);
+    s.releaseDir(Dir.down);
+    run(s, 0.3);
+    expect(s.y, greaterThanOrEqualTo(1));
+  });
+
+  test('pressing another direction cancels the mine', () {
+    final s = fresh();
+    s.data.levels[UpgradeKind.drill] = 1;
+    s.world.set(spawnX, 1, cellDirt);
+    s.pressDir(Dir.down);
+    s.releaseDir(Dir.down);
+    run(s, 0.1);
+    expect(s.isMining, isTrue);
+    s.pressDir(Dir.left);
+    s.releaseDir(Dir.left);
+    run(s, 0.1);
+    expect(s.x, spawnX - 1);
+    expect(s.world.base(spawnX, 1), cellDirt);
+  });
+
+  test('stone needs and consumes a destroyer', () {
+    final s = fresh();
+    s.world.set(spawnX, 1, cellStone);
+    s.destroyers = 0;
+    s.pressDir(Dir.down);
+    run(s, 3);
+    expect(s.world.base(spawnX, 1), cellStone);
+    s.releaseAll();
+    s.destroyers = 2;
+    s.pressDir(Dir.down);
+    s.releaseDir(Dir.down);
+    run(s, 3);
+    expect(s.world.base(spawnX, 1), isNot(cellStone));
+    expect(s.destroyers, 1);
+    s.releaseAll();
+  });
 }
