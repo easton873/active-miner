@@ -24,7 +24,6 @@ class MenuPanel extends StatefulWidget {
 class _MenuPanelState extends State<MenuPanel> {
   bool _confirmReset = false;
   bool _confirmDestruct = false;
-  bool _saved = false;
 
   @override
   Widget build(BuildContext context) {
@@ -49,14 +48,6 @@ class _MenuPanelState extends State<MenuPanel> {
                   Text('Paused', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
                   const SizedBox(height: 14),
                   FilledButton(onPressed: widget.onClose, child: const Text('Resume')),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: () {
-                      sim.save();
-                      setState(() => _saved = true);
-                    },
-                    child: Text(_saved ? 'Saved ✓' : 'Save now'),
-                  ),
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,

@@ -304,7 +304,7 @@ class MinerSim extends ChangeNotifier {
     _saveAcc += dt;
     if (_saveAcc >= 20) {
       _saveAcc = 0;
-      if (phase == Phase.playing) save();
+      if (phase == Phase.playing && onSurface) save();
     }
   }
 
