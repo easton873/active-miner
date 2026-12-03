@@ -24,7 +24,6 @@ class MenuPanel extends StatefulWidget {
 class _MenuPanelState extends State<MenuPanel> {
   bool _confirmReset = false;
   bool _confirmDestruct = false;
-  bool _saved = false;
 
   @override
   Widget build(BuildContext context) {
@@ -50,14 +49,6 @@ class _MenuPanelState extends State<MenuPanel> {
                   const SizedBox(height: 14),
                   FilledButton(onPressed: widget.onClose, child: const Text('Resume')),
                   const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: () {
-                      sim.save();
-                      setState(() => _saved = true);
-                    },
-                    child: Text(_saved ? 'Saved ✓' : 'Save now'),
-                  ),
-                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('On-screen controls'),
@@ -69,13 +60,14 @@ class _MenuPanelState extends State<MenuPanel> {
                     'Controls\n'
                     'WASD / arrows: move, dig and climb\n'
                     'Space or E: place / pick up a pillar\n'
-                    'B: shop (on the surface)   Esc: menu\n\n'
+                    'B: shop (on the surface)   Esc: menu\n'
+                    'Touch: tap or hold the top, bottom, left or right of the screen\n\n'
                     'Tips\n'
                     '• Mining a block frees any stone above it. Loose stones wobble, then fall.\n'
                     '• Pillars stop stones falling into your tunnel.\n'
                     '• Stones need a stone destroyer to mine; each one is used up.\n'
                     '• Tap a direction to keep digging until the block breaks, tap again to step in. Hold to keep going.\n'
-                    '• Climbing uses a ladder per step. Out of battery? You lose half your ore.',
+                    '• Climbing uses a ladder per step. Out of battery? You lose all your ore.',
                     style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
                   ),
                   const Divider(),

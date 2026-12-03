@@ -53,7 +53,6 @@ const double fallInterval = 0.07; // seconds per cell while falling
 const double stoneWarnTime = 1.2; // seconds a loose stone wobbles before falling
 const double energyPerBlock = 1.5;
 const double energyPerStep = 0.25;
-const double batteryLossFraction = 0.5; // ore lost when the battery dies
 
 /// Seconds-per-block base hardness at a given depth (divided by drill power).
 double hardness(int depth, int cell) {
