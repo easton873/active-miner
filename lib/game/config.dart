@@ -68,7 +68,7 @@ double hardness(int depth, int cell) {
 // Upgrades
 // ---------------------------------------------------------------------------
 
-enum UpgradeKind { drill, battery, backpack, ladders, pillars, shocks }
+enum UpgradeKind { drill, battery, backpack, ladders, pillars, destroyers, shocks }
 
 class UpgradeDef {
   const UpgradeDef({
@@ -152,6 +152,16 @@ final Map<UpgradeKind, UpgradeDef> upgradeDefs = {
       maxLevel: 40,
       valueAt: (l) => 6 + 4.0 * (l - 1),
       unit: ' pillars',
+    ),
+    UpgradeDef(
+      kind: UpgradeKind.destroyers,
+      name: 'Stone Destroyers',
+      blurb: 'Required to mine stone. One is used up per stone.',
+      baseCost: 30,
+      growth: 1.45,
+      maxLevel: 40,
+      valueAt: (l) => 3.0 * (l - 1),
+      unit: ' destroyers',
     ),
     UpgradeDef(
       kind: UpgradeKind.shocks,

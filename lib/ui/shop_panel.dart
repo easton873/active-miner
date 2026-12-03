@@ -10,6 +10,7 @@ const _icons = <UpgradeKind, IconData>{
   UpgradeKind.backpack: Icons.backpack,
   UpgradeKind.ladders: Icons.stairs,
   UpgradeKind.pillars: Icons.vertical_align_center,
+  UpgradeKind.destroyers: Icons.broken_image,
   UpgradeKind.shocks: Icons.shield,
 };
 
