@@ -119,7 +119,7 @@ class MinerSim extends ChangeNotifier {
     energy = save.energy < 0 ? maxEnergy : math.min(save.energy, maxEnergy);
     ladders = save.ladders < 0 ? maxLadders : save.ladders;
     pillars = save.pillars < 0 ? maxPillars : save.pillars;
-    destroyers = save.destroyers < 0 ? maxDestroyers : save.destroyers;
+    destroyers = save.destroyers < 0 ? maxDestroyers : math.min(save.destroyers, maxDestroyers);
     drawX = x.toDouble();
     drawY = y.toDouble();
     _underground = y > 0;

@@ -207,6 +207,7 @@ void main() {
 
   test('stone needs and consumes a destroyer', () {
     final s = fresh();
+    expect(s.maxDestroyers, 0);
     s.world.set(spawnX, 1, cellStone);
     s.destroyers = 0;
     s.pressDir(Dir.down);

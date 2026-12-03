@@ -160,7 +160,7 @@ final Map<UpgradeKind, UpgradeDef> upgradeDefs = {
       baseCost: 30,
       growth: 1.45,
       maxLevel: 40,
-      valueAt: (l) => 4 + 3.0 * (l - 1),
+      valueAt: (l) => 3.0 * (l - 1),
       unit: ' destroyers',
     ),
     UpgradeDef(
