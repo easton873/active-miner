@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../game/config.dart';
@@ -23,6 +25,8 @@ class Hud extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
+        // Bottom layer, so every button and panel above it wins hit tests.
+        if (showTouch) Positioned.fill(child: _TouchZones(sim: sim)),
         Positioned(
           left: 10,
           top: 10,
@@ -50,7 +54,7 @@ class Hud extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            bottom: showTouch ? 170 : 40,
+            bottom: showTouch ? 130 : 40,
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -72,7 +76,6 @@ class Hud extends StatelessWidget {
             ),
           ),
         if (showTouch) ...[
-          Positioned(left: 16, bottom: 16, child: _DPad(sim: sim)),
           Positioned(
             right: 20,
             bottom: 40,
@@ -249,12 +252,10 @@ class _HoldButton extends StatefulWidget {
   const _HoldButton({
     required this.child,
     this.onDown,
-    this.onUp,
     this.size = 64,
   });
   final Widget child;
   final VoidCallback? onDown;
-  final VoidCallback? onUp;
   final double size;
 
   @override
@@ -267,7 +268,7 @@ class _HoldButtonState extends State<_HoldButton> {
   void _set(bool v) {
     if (_down == v) return;
     setState(() => _down = v);
-    v ? widget.onDown?.call() : widget.onUp?.call();
+    if (v) widget.onDown?.call();
   }
 
   @override
@@ -298,33 +299,98 @@ class _HoldButtonState extends State<_HoldButton> {
   }
 }
 
-class _DPad extends StatelessWidget {
-  const _DPad({required this.sim});
+/// Touch steering: tap or hold near the top / bottom / left / right edge of the
+/// screen to move that way. The middle of the screen and the area around the
+/// pillar button do nothing.
+class _TouchZones extends StatefulWidget {
+  const _TouchZones({required this.sim});
   final MinerSim sim;
 
-  Widget _btn(Dir d, IconData icon) => _HoldButton(
-        size: 62,
-        onDown: () => sim.pressDir(d),
-        onUp: () => sim.releaseDir(d),
-        child: Icon(icon, size: 34),
-      );
+  @override
+  State<_TouchZones> createState() => _TouchZonesState();
+}
+
+class _TouchZonesState extends State<_TouchZones> {
+  /// Fraction of each screen dimension that counts as an edge zone.
+  static const double band = 0.28;
+
+  // Pillar button geometry (see Hud) plus a dead margin around it.
+  static const double _pillarRight = 20, _pillarBottom = 40, _pillarSize = 76;
+  static const double _pillarMargin = 28;
+
+  final Map<int, Dir> _active = {};
+  Size _size = Size.zero;
+
+  Dir? _zoneAt(Offset p) {
+    final w = _size.width, h = _size.height;
+    if (w <= 0 || h <= 0) return null;
+    final pillar = Rect.fromLTWH(
+      w - _pillarRight - _pillarSize,
+      h - _pillarBottom - _pillarSize,
+      _pillarSize,
+      _pillarSize,
+    ).inflate(_pillarMargin);
+    if (pillar.contains(p)) return null;
+
+    // Distance into each edge band, 0 at the screen edge and 1 at the band's
+    // inner border. Corners go to whichever edge the touch is closer to.
+    final dx = math.min(p.dx, w - p.dx) / (w * band);
+    final dy = math.min(p.dy, h - p.dy) / (h * band);
+    if (dx >= 1 && dy >= 1) return null;
+    if (dy < dx) return p.dy < h / 2 ? Dir.up : Dir.down;
+    return p.dx < w / 2 ? Dir.left : Dir.right;
+  }
+
+  void _setPointer(int id, Dir? d) {
+    final old = _active[id];
+    if (old == d) return;
+    if (d == null) {
+      _active.remove(id);
+    } else {
+      _active[id] = d;
+    }
+    if (old != null && !_active.containsValue(old)) widget.sim.releaseDir(old);
+    if (d != null) widget.sim.pressDir(d);
+  }
+
+  @override
+  void dispose() {
+    for (final d in _active.values.toSet()) {
+      widget.sim.releaseDir(d);
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    const gap = 4.0;
-    return SizedBox(
-      width: 62 * 3 + gap * 2,
-      height: 62 * 3 + gap * 2,
-      child: Stack(
-        children: [
-          Positioned(left: 62 + gap, top: 0, child: _btn(Dir.up, Icons.keyboard_arrow_up)),
-          Positioned(left: 0, top: 62 + gap, child: _btn(Dir.left, Icons.keyboard_arrow_left)),
-          Positioned(
-              left: (62 + gap) * 2, top: 62 + gap, child: _btn(Dir.right, Icons.keyboard_arrow_right)),
-          Positioned(
-              left: 62 + gap, top: (62 + gap) * 2, child: _btn(Dir.down, Icons.keyboard_arrow_down)),
-        ],
-      ),
-    );
+    return LayoutBuilder(builder: (context, c) {
+      _size = c.biggest;
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => _setPointer(e.pointer, _zoneAt(e.localPosition)),
+        onPointerMove: (e) => _setPointer(e.pointer, _zoneAt(e.localPosition)),
+        onPointerUp: (e) => _setPointer(e.pointer, null),
+        onPointerCancel: (e) => _setPointer(e.pointer, null),
+        child: IgnorePointer(
+          child: Stack(
+            children: const [
+              Align(alignment: Alignment(0, -0.97), child: _Hint(Icons.keyboard_arrow_up)),
+              Align(alignment: Alignment(0, 0.97), child: _Hint(Icons.keyboard_arrow_down)),
+              Align(alignment: Alignment(-0.98, 0), child: _Hint(Icons.keyboard_arrow_left)),
+              Align(alignment: Alignment(0.98, 0), child: _Hint(Icons.keyboard_arrow_right)),
+            ],
+          ),
+        ),
+      );
+    });
   }
+}
+
+class _Hint extends StatelessWidget {
+  const _Hint(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) =>
+      Icon(icon, size: 40, color: Colors.white.withValues(alpha: 0.28));
 }
