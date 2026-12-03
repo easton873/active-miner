@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart' hide World;
 import 'package:flame/game.dart';
-import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, TextDirection, FontWeight, LinearGradient, RadialGradient, Alignment;
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, TextDirection, FontWeight, LinearGradient, Alignment;
 
 import 'config.dart';
 import 'miner_sim.dart';
@@ -125,20 +125,25 @@ class _Scene extends Component with HasGameReference<MinerGame> {
     _drawFallingStones(canvas);
     _drawRobot(canvas);
     _drawParticles(canvas);
-    _drawLight(canvas, r);
   }
 
   // --- Background --------------------------------------------------------
 
   void _drawSky(ui.Canvas canvas, ui.Rect r) {
     final sky = ui.Rect.fromLTRB(r.left, math.min(r.top, -8 * tile), r.right, tile);
-    _paint.shader = const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [ui.Color(0xFF4FA3E0), ui.Color(0xFFBFE3F7)],
-    ).createShader(ui.Rect.fromLTRB(0, -8 * tile, 1, tile));
-    canvas.drawRect(sky, _paint);
-    _paint.shader = null;
+    // Blue on the surface, plain black once underground (no fading).
+    if (sim.onSurface) {
+      _paint.shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [ui.Color(0xFF4FA3E0), ui.Color(0xFFBFE3F7)],
+      ).createShader(ui.Rect.fromLTRB(0, -8 * tile, 1, tile));
+      canvas.drawRect(sky, _paint);
+      _paint.shader = null;
+    } else {
+      _paint.color = const ui.Color(0xFF000000);
+      canvas.drawRect(sky, _paint);
+    }
   }
 
   // --- Tiles -------------------------------------------------------------
@@ -433,26 +438,6 @@ class _Scene extends Component with HasGameReference<MinerGame> {
       _paint.color = p.color.withValues(alpha: (p.life / 0.5).clamp(0.0, 1.0));
       canvas.drawRect(ui.Rect.fromLTWH(p.x - 2, p.y - 2, 4, 4), _paint);
     }
-  }
-
-  /// Underground it gets darker; a soft light follows the robot.
-  void _drawLight(ui.Canvas canvas, ui.Rect r) {
-    // Pitch dark as soon as you leave the surface, light again on return.
-    final depth = sim.drawY;
-    final under = depth.clamp(0.0, 1.0);
-    if (under <= 0) return;
-    final alpha = under * (0.7 + 0.12 * math.min(1.0, depth / 420));
-    final centre = ui.Offset((sim.drawX + 0.5) * tile, (sim.drawY + 0.5) * tile);
-    _paint.shader = RadialGradient(
-      colors: [
-        const ui.Color(0x00000000),
-        ui.Color.fromRGBO(0, 0, 0, alpha * 0.6),
-        ui.Color.fromRGBO(0, 0, 0, alpha),
-      ],
-      stops: const [0.25, 0.65, 1.0],
-    ).createShader(ui.Rect.fromCircle(center: centre, radius: tile * 6.5));
-    canvas.drawRect(r.inflate(tile), _paint);
-    _paint.shader = null;
   }
 
   void _label(ui.Canvas canvas, String text, ui.Offset center, double size, ui.Color color) {
