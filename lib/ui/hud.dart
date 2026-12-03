@@ -373,11 +373,13 @@ class _TouchZonesState extends State<_TouchZones> {
         onPointerCancel: (e) => _setPointer(e.pointer, null),
         child: IgnorePointer(
           child: Stack(
-            children: const [
+            children: [
+              if (widget.sim.onSurface) ...const [
               Align(alignment: Alignment(0, -0.97), child: _Hint(Icons.keyboard_arrow_up)),
               Align(alignment: Alignment(0, 0.97), child: _Hint(Icons.keyboard_arrow_down)),
               Align(alignment: Alignment(-0.98, 0), child: _Hint(Icons.keyboard_arrow_left)),
               Align(alignment: Alignment(0.98, 0), child: _Hint(Icons.keyboard_arrow_right)),
+              ],
             ],
           ),
         ),
