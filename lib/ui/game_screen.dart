@@ -177,7 +177,7 @@ class _DeathPanel extends StatelessWidget {
     final (title, body) = switch (cause) {
       DeathCause.crushed => ('Crushed!', 'A falling stone flattened your robot.'),
       DeathCause.fall => ('Too far to fall', 'Your shock absorbers could not take it.'),
-      DeathCause.battery => ('Battery dead', 'Your robot was towed home, losing half its ore.'),
+      DeathCause.battery => ('Battery dead', 'Your robot was towed home, losing all its ore.'),
       DeathCause.selfDestruct => ('Self-destructed', 'A fresh robot is ready on the surface.'),
       null => ('', ''),
     };

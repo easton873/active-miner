@@ -67,7 +67,7 @@ class _MenuPanelState extends State<MenuPanel> {
                     '• Pillars stop stones falling into your tunnel.\n'
                     '• Stones need a stone destroyer to mine; each one is used up.\n'
                     '• Tap a direction to keep digging until the block breaks, tap again to step in. Hold to keep going.\n'
-                    '• Climbing uses a ladder per step. Out of battery? You lose half your ore.',
+                    '• Climbing uses a ladder per step. Out of battery? You lose all your ore.',
                     style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
                   ),
                   const Divider(),

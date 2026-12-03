@@ -528,13 +528,8 @@ class MinerSim extends ChangeNotifier {
     releaseAll();
     _stopMining();
     final before = inventoryCount;
-    if (cause == DeathCause.battery) {
-      for (var i = 0; i < data.inventory.length; i++) {
-        data.inventory[i] = (data.inventory[i] * (1 - batteryLossFraction)).ceil();
-      }
-    } else {
-      data.inventory.fillRange(0, data.inventory.length, 0);
-    }
+    // Dying underground always costs the whole inventory.
+    data.inventory.fillRange(0, data.inventory.length, 0);
     oreLost = before - inventoryCount;
     // The sprite stays where the robot died (drawX/drawY); logic resets.
     x = spawnX;

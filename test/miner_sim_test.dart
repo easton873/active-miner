@@ -123,7 +123,7 @@ void main() {
     expect(s.falling, isEmpty);
   });
 
-  test('battery depletion recalls the robot and loses half the ore', () {
+  test('battery depletion recalls the robot and loses all the ore', () {
     final s = fresh();
     s.data.inventory[0] = 10;
     s.y = 5;
@@ -135,7 +135,7 @@ void main() {
     run(s, 3);
     expect(s.phase, Phase.dead);
     expect(s.deathCause, DeathCause.battery);
-    expect(s.data.inventory[0], 5);
+    expect(s.data.inventory[0], 0);
     s.respawn();
     expect(s.y, 0);
     expect(s.energy, s.maxEnergy);
