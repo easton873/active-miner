@@ -151,13 +151,15 @@ void main() {
     expect(s.buy(UpgradeKind.backpack), isTrue);
     expect(s.money, 360 - cost);
     expect(s.level(UpgradeKind.backpack), 2);
-    s.data.deepest = 100;
+    s.data.deepest = 150;
     expect(s.canReboot, isTrue);
     s.reboot();
     expect(s.prestige, 1);
     expect(s.money, 0);
     expect(s.level(UpgradeKind.backpack), 1);
-    expect(s.oreMultiplier, 1.25);
+    expect(s.oreMultiplier, 1.75);
+    expect(rebootGainFor(100), 0.25);
+    expect(rebootGainFor(175), 1.0);
   });
 
   test('save data round-trips', () {

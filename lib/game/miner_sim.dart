@@ -93,7 +93,9 @@ class MinerSim extends ChangeNotifier {
   int get depth => y;
   int get deepest => data.deepest;
   int get prestige => data.prestige;
-  double get oreMultiplier => prestigeMultiplier(data.prestige);
+  double get oreMultiplier => 1 + data.bonus;
+  /// Bonus a reboot would give right now.
+  double get rebootGain => rebootGainFor(data.deepest);
   bool get onSurface => y == 0;
   int get inventoryCount => data.inventory.fold(0, (a, b) => a + b);
   bool get backpackFull => inventoryCount >= backpackCap;
@@ -256,6 +258,7 @@ class MinerSim extends ChangeNotifier {
     final next = SaveData(
       seed: math.Random().nextInt(1 << 30),
       prestige: data.prestige + 1,
+      bonus: data.bonus + rebootGain,
       bestEver: data.bestEver,
       autoSell: data.autoSell,
     );

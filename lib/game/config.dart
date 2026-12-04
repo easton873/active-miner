@@ -179,5 +179,7 @@ final Map<UpgradeKind, UpgradeDef> upgradeDefs = {
 /// Depth the current run must reach before a reboot (prestige) is offered.
 int rebootDepthFor(int prestige) => 100 + 50 * prestige;
 
-/// Permanent ore value multiplier from reboots.
-double prestigeMultiplier(int prestige) => 1 + 0.25 * prestige;
+/// Permanent ore bonus earned by rebooting after reaching [deepest]. The
+/// minimum depth gives +25%, and every extra metre adds another +1%
+/// (150 m = +75%, 175 m = +100%), so pushing deeper always pays.
+double rebootGainFor(int deepest) => math.max(0, deepest - 75) / 100;
