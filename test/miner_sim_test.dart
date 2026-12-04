@@ -265,4 +265,47 @@ void main() {
     expect(s.y, 10);
     expect(before - s.energy, closeTo((10 - from) * energyPerStep, 1e-9));
   });
+
+  test('a stack of stones wobbles and falls together, never past its landing', () {
+    final s = fresh();
+    const col = spawnX;
+    for (var y = 1; y <= 8; y++) {
+      s.world.set(col, y, cellDirt);
+      s.world.set(col + 1, y, cellDirt);
+    }
+    for (var y = 3; y <= 5; y++) {
+      s.world.set(col, y, cellStone);
+    }
+    // Robot stands beside the dirt cell under the stack.
+    s.world.set(col + 1, 6, cellAir | flagLadder);
+    s.y = 6;
+    s.drawY = 6;
+    s.x = col + 1;
+    s.drawX = (col + 1).toDouble();
+    s.pressDir(Dir.left);
+    s.releaseDir(Dir.left);
+    // Wait for the dirt to break.
+    var guard = 0;
+    while (s.world.base(col, 6) != cellAir && guard++ < 500) {
+      s.update(0.016);
+    }
+    expect(s.world.base(col, 6), cellAir);
+    // All three stones are loose at the same moment.
+    for (var y = 3; y <= 5; y++) {
+      expect(s.stoneTimers.containsKey(col + y * worldWidth), isTrue);
+    }
+    var maxY = 0.0;
+    for (var t = 0.0; t < 4; t += 0.016) {
+      s.update(0.016);
+      for (final f in s.falling) {
+        if (f.y > maxY) maxY = f.y;
+      }
+    }
+    expect(s.falling, isEmpty);
+    for (var y = 4; y <= 6; y++) {
+      expect(s.world.base(col, y), cellStone);
+    }
+    expect(s.world.base(col, 3), cellAir);
+    expect(maxY, lessThanOrEqualTo(6.0));
+  });
 }
