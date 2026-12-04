@@ -57,7 +57,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       sim.releaseAll();
-      sim.save();
+      if (sim.onSurface) sim.save(); // only the surface saves
     }
   }
 
