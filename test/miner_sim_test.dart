@@ -222,4 +222,47 @@ void main() {
     expect(s.destroyers, 1);
     s.releaseAll();
   });
+
+  MinerSim ladderShaft() {
+    final s = fresh();
+    for (var y = 1; y <= 11; y++) {
+      s.world.set(spawnX, y, cellDirt);
+    }
+    for (var y = 3; y <= 10; y++) {
+      s.world.set(spawnX, y, cellAir | flagLadder);
+    }
+    return s;
+  }
+
+  test('jump to top appears after climbing and costs the same battery', () {
+    final s = ladderShaft();
+    s.y = 10;
+    s.drawY = 10;
+    expect(s.canJumpUp, isFalse);
+    s.pressDir(Dir.up);
+    run(s, 0.5);
+    s.releaseAll();
+    expect(s.canJumpUp, isTrue);
+    final from = s.y;
+    final before = s.energy;
+    s.jumpToTop();
+    expect(s.y, 3);
+    expect(before - s.energy, closeTo((from - 3) * energyPerStep, 1e-9));
+    expect(s.canJumpUp, isFalse);
+  });
+
+  test('jump to bottom appears after walking down a ladder', () {
+    final s = ladderShaft();
+    s.y = 3;
+    s.drawY = 3;
+    s.pressDir(Dir.down);
+    run(s, 0.5);
+    s.releaseAll();
+    expect(s.canJumpDown, isTrue);
+    final from = s.y;
+    final before = s.energy;
+    s.jumpToBottom();
+    expect(s.y, 10);
+    expect(before - s.energy, closeTo((10 - from) * energyPerStep, 1e-9));
+  });
 }

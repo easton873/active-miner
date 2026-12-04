@@ -50,6 +50,28 @@ class Hud extends StatelessWidget {
             ],
           ),
         ),
+        if (sim.canJumpUp)
+          Positioned.fill(
+            child: Align(
+              alignment: const Alignment(0, -0.35),
+              child: FilledButton.icon(
+                onPressed: sim.jumpToTop,
+                icon: const Icon(Icons.vertical_align_top),
+                label: const Text('Jump to top'),
+              ),
+            ),
+          ),
+        if (sim.canJumpDown)
+          Positioned.fill(
+            child: Align(
+              alignment: const Alignment(0, 0.35),
+              child: FilledButton.icon(
+                onPressed: sim.jumpToBottom,
+                icon: const Icon(Icons.vertical_align_bottom),
+                label: const Text('Jump to bottom'),
+              ),
+            ),
+          ),
         if (sim.message != null)
           Positioned(
             left: 0,

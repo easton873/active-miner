@@ -68,6 +68,8 @@ class MinerSim extends ChangeNotifier {
   Dir? _pending;
   double _cooldown = 0;
   int _fallCount = 0;
+  int _upRun = 0; // consecutive ladder steps climbed up
+  int _downRun = 0; // consecutive ladder steps walked down
   bool _underground = false;
   double _notifyAcc = 0;
   double _saveAcc = 0;
@@ -128,6 +130,7 @@ class MinerSim extends ChangeNotifier {
     _held.clear();
     _pending = null;
     _fallCount = 0;
+    _upRun = _downRun = 0;
     _cooldown = 0;
     _stopMining();
     phase = Phase.playing;
@@ -271,6 +274,7 @@ class MinerSim extends ChangeNotifier {
     phase = Phase.playing;
     _underground = false;
     _fallCount = 0;
+    _upRun = _downRun = 0;
     _cooldown = 0;
     releaseAll();
     _arriveSurface();
@@ -315,6 +319,7 @@ class MinerSim extends ChangeNotifier {
       if (_shouldFall()) {
         y++;
         _fallCount++;
+        _upRun = _downRun = 0;
         _cooldown = fallInterval;
         _stopMining();
         _noteDepth();
@@ -322,6 +327,7 @@ class MinerSim extends ChangeNotifier {
       } else if (_fallCount > 0) {
         final f = _fallCount;
         _fallCount = 0;
+    _upRun = _downRun = 0;
         if (f > safeFall) {
           _die(DeathCause.fall);
           return;
@@ -366,7 +372,79 @@ class MinerSim extends ChangeNotifier {
     _cooldown = moveInterval;
     if (!(wasSurface && y == 0)) _spend(energyPerStep);
     _noteDepth();
+    if (dir == Dir.up) {
+      _upRun++;
+      _downRun = 0;
+    } else if (dir == Dir.down && world.hasLadder(x, y)) {
+      _downRun++;
+      _upRun = 0;
+    } else {
+      _upRun = _downRun = 0;
+    }
     if (y == 0 && _underground) _arriveSurface();
+  }
+
+  // --- Ladder jumps ------------------------------------------------------
+
+  /// Row you would reach by climbing the existing ladder straight up.
+  int get _jumpUpTarget {
+    var yy = y;
+    while (yy > 0 && world.hasLadder(x, yy) && !world.isSolid(x, yy - 1)) {
+      yy--;
+    }
+    return yy;
+  }
+
+  /// Row you would reach by walking down the existing ladder.
+  int get _jumpDownTarget {
+    var yy = y;
+    while (world.hasLadder(x, yy) &&
+        !world.isSolid(x, yy + 1) &&
+        world.hasLadder(x, yy + 1)) {
+      yy++;
+    }
+    return yy;
+  }
+
+  bool get _canAct => phase == Phase.playing && !paused;
+
+  /// Offered after climbing more than two ladder rungs in a row.
+  bool get canJumpUp =>
+      _canAct && _upRun > 2 && world.hasLadder(x, y) && _jumpUpTarget < y;
+
+  /// Offered after walking down more than two ladder rungs in a row.
+  bool get canJumpDown =>
+      _canAct && _downRun > 2 && world.hasLadder(x, y) && _jumpDownTarget > y;
+
+  void jumpToTop() {
+    if (canJumpUp) _jumpTo(_jumpUpTarget);
+  }
+
+  void jumpToBottom() {
+    if (canJumpDown) _jumpTo(_jumpDownTarget);
+  }
+
+  /// Teleports along the ladder, charging the battery for every step as if the
+  /// whole way had been walked.
+  void _jumpTo(int target) {
+    final step = target > y ? 1 : -1;
+    _stopMining();
+    _pending = null;
+    while (y != target) {
+      y += step;
+      final reached = y;
+      _spend(energyPerStep);
+      if (phase != Phase.playing) {
+        drawY = reached.toDouble(); // blow up where the battery gave out
+        notifyListeners();
+        return;
+      }
+    }
+    _upRun = _downRun = 0;
+    _cooldown = moveInterval;
+    _noteDepth();
+    if (y == 0 && _underground) _arriveSurface();
+    notifyListeners();
   }
 
   bool _shouldFall() {
