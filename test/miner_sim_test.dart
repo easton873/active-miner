@@ -151,13 +151,25 @@ void main() {
     expect(s.buy(UpgradeKind.backpack), isTrue);
     expect(s.money, 360 - cost);
     expect(s.level(UpgradeKind.backpack), 2);
+    s.data.deepest = 99;
+    expect(s.canReboot, isFalse);
     s.data.deepest = 100;
     expect(s.canReboot, isTrue);
     s.reboot();
     expect(s.prestige, 1);
     expect(s.money, 0);
     expect(s.level(UpgradeKind.backpack), 1);
-    expect(s.oreMultiplier, 1.25);
+    expect(s.oreMultiplier, closeTo(1.25, 1e-9));
+    // Matching your best depth again is not enough...
+    s.data.deepest = 100;
+    expect(s.canReboot, isFalse);
+    // ...one more metre adds just 1%.
+    s.data.deepest = 101;
+    expect(s.canReboot, isTrue);
+    s.reboot();
+    expect(s.oreMultiplier, closeTo(1.26, 1e-9));
+    expect(rebootBonusFor(150), closeTo(0.75, 1e-9));
+    expect(rebootBonusFor(175), closeTo(1.0, 1e-9));
   });
 
   test('save data round-trips', () {
@@ -264,5 +276,48 @@ void main() {
     s.jumpToBottom();
     expect(s.y, 10);
     expect(before - s.energy, closeTo((10 - from) * energyPerStep, 1e-9));
+  });
+
+  test('a stack of stones wobbles and falls together, never past its landing', () {
+    final s = fresh();
+    const col = spawnX;
+    for (var y = 1; y <= 8; y++) {
+      s.world.set(col, y, cellDirt);
+      s.world.set(col + 1, y, cellDirt);
+    }
+    for (var y = 3; y <= 5; y++) {
+      s.world.set(col, y, cellStone);
+    }
+    // Robot stands beside the dirt cell under the stack.
+    s.world.set(col + 1, 6, cellAir | flagLadder);
+    s.y = 6;
+    s.drawY = 6;
+    s.x = col + 1;
+    s.drawX = (col + 1).toDouble();
+    s.pressDir(Dir.left);
+    s.releaseDir(Dir.left);
+    // Wait for the dirt to break.
+    var guard = 0;
+    while (s.world.base(col, 6) != cellAir && guard++ < 500) {
+      s.update(0.016);
+    }
+    expect(s.world.base(col, 6), cellAir);
+    // All three stones are loose at the same moment.
+    for (var y = 3; y <= 5; y++) {
+      expect(s.stoneTimers.containsKey(col + y * worldWidth), isTrue);
+    }
+    var maxY = 0.0;
+    for (var t = 0.0; t < 4; t += 0.016) {
+      s.update(0.016);
+      for (final f in s.falling) {
+        if (f.y > maxY) maxY = f.y;
+      }
+    }
+    expect(s.falling, isEmpty);
+    for (var y = 4; y <= 6; y++) {
+      expect(s.world.base(col, y), cellStone);
+    }
+    expect(s.world.base(col, 3), cellAir);
+    expect(maxY, lessThanOrEqualTo(6.0));
   });
 }

@@ -10,6 +10,7 @@ class SaveData {
     Map<UpgradeKind, int>? levels,
     List<int>? inventory,
     this.prestige = 0,
+    double? bonus,
     this.deepest = 0,
     this.bestEver = 0,
     this.autoSell = true,
@@ -22,13 +23,16 @@ class SaveData {
     Map<int, int>? mods,
   })  : levels = levels ?? {for (final k in UpgradeKind.values) k: 1},
         inventory = inventory ?? List<int>.filled(Ore.values.length, 0),
-        mods = mods ?? <int, int>{};
+        mods = mods ?? <int, int>{},
+        // Old saves earned a flat 25% per reboot.
+        bonus = bonus ?? 0.25 * prestige;
 
   int seed;
   int money;
   Map<UpgradeKind, int> levels;
   List<int> inventory; // count per Ore
-  int prestige;
+  int prestige; // number of reboots
+  double bonus; // permanent ore bonus, 0.25 = +25%
   int deepest; // deepest this run (reset on reboot)
   int bestEver;
   bool autoSell;
@@ -50,6 +54,7 @@ class SaveData {
         'levels': {for (final e in levels.entries) e.key.name: e.value},
         'inventory': inventory,
         'prestige': prestige,
+        'bonus': bonus,
         'deepest': deepest,
         'bestEver': bestEver,
         'autoSell': autoSell,
@@ -85,6 +90,7 @@ class SaveData {
           for (var i = 0; i < Ore.values.length; i++) i < inv.length ? inv[i] : 0,
         ],
         prestige: j['prestige'] as int? ?? 0,
+        bonus: (j['bonus'] as num?)?.toDouble(),
         deepest: j['deepest'] as int? ?? 0,
         bestEver: j['bestEver'] as int? ?? 0,
         autoSell: j['autoSell'] as bool? ?? true,

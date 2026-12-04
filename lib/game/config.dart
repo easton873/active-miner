@@ -177,7 +177,13 @@ final Map<UpgradeKind, UpgradeDef> upgradeDefs = {
 };
 
 /// Depth the current run must reach before a reboot (prestige) is offered.
-int rebootDepthFor(int prestige) => 100 + 50 * prestige;
 
-/// Permanent ore value multiplier from reboots.
-double prestigeMultiplier(int prestige) => 1 + 0.25 * prestige;
+
+/// Total permanent ore bonus for a best reboot depth of [deepest]: +25% at the
+/// 100 m minimum and +1% per extra metre (150 m = +75%, 175 m = +100%).
+/// It is a high-water mark, not cumulative: only beating your best depth
+/// raises it.
+double rebootBonusFor(int deepest) => math.max(0, deepest - 75) / 100;
+
+/// Shallowest depth a first reboot is offered at.
+const int minRebootDepth = 100;

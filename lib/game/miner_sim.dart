@@ -93,7 +93,10 @@ class MinerSim extends ChangeNotifier {
   int get depth => y;
   int get deepest => data.deepest;
   int get prestige => data.prestige;
-  double get oreMultiplier => prestigeMultiplier(data.prestige);
+  double get oreMultiplier => 1 + data.bonus;
+  /// Extra bonus a reboot would add right now (zero if you haven't beaten your
+  /// best reboot depth).
+  double get rebootGain => math.max(0, rebootBonusFor(data.deepest) - data.bonus);
   bool get onSurface => y == 0;
   int get inventoryCount => data.inventory.fold(0, (a, b) => a + b);
   bool get backpackFull => inventoryCount >= backpackCap;
@@ -106,8 +109,10 @@ class MinerSim extends ChangeNotifier {
     return (total * oreMultiplier).round();
   }
 
-  bool get canReboot => data.deepest >= rebootDepthFor(data.prestige);
-  int get rebootDepth => rebootDepthFor(data.prestige);
+  bool get canReboot => data.deepest >= rebootDepth;
+
+  /// Depth this run must reach before a reboot raises the bonus.
+  int get rebootDepth => math.max(minRebootDepth, 76 + (data.bonus * 100).round());
 
   // ---------------------------------------------------------------------
   // Setup / persistence
@@ -145,7 +150,7 @@ class MinerSim extends ChangeNotifier {
   SaveData snapshot() {
     // Settle in-flight stones so nothing disappears.
     for (final f in falling) {
-      final row = f.y.floor();
+      final row = f.y.ceil();
       if (world.base(f.x, row) == cellAir) world.set(f.x, row, cellStone);
     }
     falling.clear();
@@ -256,6 +261,7 @@ class MinerSim extends ChangeNotifier {
     final next = SaveData(
       seed: math.Random().nextInt(1 << 30),
       prestige: data.prestige + 1,
+      bonus: rebootBonusFor(data.deepest),
       bestEver: data.bestEver,
       autoSell: data.autoSell,
     );
@@ -516,23 +522,38 @@ class MinerSim extends ChangeNotifier {
 
   // --- Stones ------------------------------------------------------------
 
-  /// A cell at [cx],[cy] just became empty: any stone above it is now loose.
+  /// A cell at [cx],[cy] just became empty: the whole stack of stones above it
+  /// is now loose, and starts wobbling together.
   void _checkAbove(int cx, int cy) {
-    if (cy - 1 < 1) return;
-    if (world.base(cx, cy - 1) == cellStone) {
-      stoneTimers.putIfAbsent(World.keyOf(cx, cy - 1), () => stoneWarnTime);
+    final stack = <int>[];
+    for (var row = cy - 1; row >= 1 && world.base(cx, row) == cellStone; row--) {
+      stack.add(World.keyOf(cx, row));
+    }
+    if (stack.isEmpty) return;
+    var t = stoneWarnTime;
+    for (final k in stack) {
+      t = math.min(t, stoneTimers[k] ?? stoneWarnTime);
+    }
+    for (final k in stack) {
+      stoneTimers[k] = t; // bottom first, so they release in order
     }
   }
 
   void _updateStoneTimers(double dt) {
     if (stoneTimers.isEmpty) return;
+    final expired = <int>[];
     for (final key in stoneTimers.keys.toList()) {
       final left = stoneTimers[key]! - dt;
       if (left > 0) {
         stoneTimers[key] = left;
-        continue;
+      } else {
+        stoneTimers.remove(key);
+        expired.add(key);
       }
-      stoneTimers.remove(key);
+    }
+    // Lowest stones first so the ones above find their cell already free.
+    expired.sort((a, b) => b.compareTo(a));
+    for (final key in expired) {
       final sx = key % worldWidth;
       final sy = key ~/ worldWidth;
       if (world.base(sx, sy) == cellStone && _stoneCanEnter(sx, sy + 1)) {
@@ -546,34 +567,35 @@ class MinerSim extends ChangeNotifier {
   bool _stoneCanEnter(int sx, int sy) =>
       !world.isSolid(sx, sy) && !world.hasPillar(sx, sy);
 
+  /// A falling stone's top edge is [FallingStone.y]; it overlaps every cell
+  /// from floor(y) to ceil(y). It may only creep into a new row if that row
+  /// is free, so it never visually sinks into the block it lands on.
   void _updateFalling(double dt) {
     if (falling.isEmpty) return;
-    for (final f in falling.toList()) {
+    final order = falling.toList()..sort((a, b) => b.y.compareTo(a.y));
+    for (final f in order) {
       f.vy = math.min(f.vy + 40 * dt, 16);
       final target = f.y + f.vy * dt;
-      var cell = f.y.floor();
+      var row = f.y.ceil(); // lowest cell currently overlapped
       var landed = false;
-      while (target.floor() > cell) {
-        if (!_stoneCanEnter(f.x, cell + 1)) {
+      while (row < target.ceil()) {
+        if (!_stoneCanEnter(f.x, row + 1)) {
           landed = true;
           break;
         }
-        cell++;
+        row++;
         // Falling stones smash ladders in their way.
-        final c = world.get(f.x, cell);
-        if ((c & flagLadder) != 0) world.set(f.x, cell, c & ~flagLadder);
-        if (phase == Phase.playing && x == f.x && y == cell) {
+        final c = world.get(f.x, row);
+        if ((c & flagLadder) != 0) world.set(f.x, row, c & ~flagLadder);
+        if (phase == Phase.playing && x == f.x && y == row) {
           _die(DeathCause.crushed);
         }
       }
       if (landed) {
-        world.set(f.x, cell, cellStone);
+        world.set(f.x, row, cellStone);
         falling.remove(f);
       } else {
         f.y = target;
-        if (phase == Phase.playing && x == f.x && y == cell) {
-          _die(DeathCause.crushed);
-        }
       }
     }
   }

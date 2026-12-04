@@ -216,7 +216,7 @@ class _RebootCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final next = prestigeMultiplier(sim.prestige + 1);
+    final next = 1 + rebootBonusFor(sim.canReboot ? sim.deepest : sim.rebootDepth);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -235,7 +235,8 @@ class _RebootCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Reset money, upgrades and the mine for a permanent ore bonus: '
-            'ore sells for ${(sim.oreMultiplier * 100).round()}% → ${(next * 100).round()}%.',
+            'ore sells for ${(sim.oreMultiplier * 100).round()}% → ${(next * 100).round()}%. '
+            'The bonus is set by your best depth (+1% per metre past 75 m), so dig deeper before rebooting for more.',
             style: const TextStyle(fontSize: 12, color: Colors.white70),
           ),
           const SizedBox(height: 8),
