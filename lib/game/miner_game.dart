@@ -133,6 +133,9 @@ class _Scene extends Component with HasGameReference<MinerGame> {
     final sky = ui.Rect.fromLTRB(r.left, math.min(r.top, -8 * tile), r.right, tile);
     // Blue on the surface, plain black once underground (no fading).
     if (sim.onSurface) {
+      // A shader is modulated by the paint's alpha, and the last thing drawn
+      // last frame was a fading dust particle: reset it to opaque.
+      _paint.color = const ui.Color(0xFFFFFFFF);
       _paint.shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
