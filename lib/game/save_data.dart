@@ -67,6 +67,26 @@ class SaveData {
         'mods': [for (final e in mods.entries) ...[e.key, e.value]],
       };
 
+  /// A copy of this save with a different set of world changes.
+  SaveData withMods(Map<int, int> newMods) => SaveData(
+        seed: seed,
+        money: money,
+        levels: levels,
+        inventory: inventory,
+        prestige: prestige,
+        bonus: bonus,
+        deepest: deepest,
+        bestEver: bestEver,
+        autoSell: autoSell,
+        x: x,
+        y: y,
+        energy: energy,
+        ladders: ladders,
+        pillars: pillars,
+        destroyers: destroyers,
+        mods: newMods,
+      );
+
   String encode() => jsonEncode(toJson());
 
   static SaveData? decode(String? raw) {
