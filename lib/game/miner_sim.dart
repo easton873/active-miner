@@ -218,6 +218,10 @@ class MinerSim extends ChangeNotifier {
     } else if (pillars > 0) {
       world.set(x, y, cell | flagPillar);
       pillars--;
+      // The stack above is now braced, so any wobble in progress is cancelled.
+      for (var row = y - 1; row >= 1 && world.base(x, row) == cellStone; row--) {
+        stoneTimers.remove(World.keyOf(x, row));
+      }
     } else {
       toast('Out of pillars');
     }
@@ -534,6 +538,8 @@ class MinerSim extends ChangeNotifier {
   /// A cell at [cx],[cy] just became empty: the whole stack of stones above it
   /// is now loose, and starts wobbling together.
   void _checkAbove(int cx, int cy) {
+    // A pillar (or anything solid) in the cell holds the stack up: no wobble.
+    if (!_stoneCanEnter(cx, cy)) return;
     final stack = <int>[];
     for (var row = cy - 1; row >= 1 && world.base(cx, row) == cellStone; row--) {
       stack.add(World.keyOf(cx, row));
