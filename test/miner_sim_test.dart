@@ -356,4 +356,30 @@ void main() {
       expect(s.world.base(col, y), cellAir);
     }
   });
+
+  test('a stone held up by a pillar does not wobble on load or when braced', () {
+    final s = fresh();
+    const col = spawnX;
+    for (var y = 1; y <= 8; y++) {
+      s.world.set(col, y, cellDirt);
+    }
+    s.world.set(col, 5, cellStone);
+    s.world.set(col, 6, cellAir | flagPillar);
+    // Reloading the save re-checks hanging stones.
+    final loaded = MinerSim(SaveData.decode(s.snapshot().encode())!);
+    expect(loaded.stoneTimers, isEmpty);
+
+    // Placing a pillar under a wobbling stone calms it.
+    final s2 = fresh();
+    for (var y = 1; y <= 8; y++) {
+      s2.world.set(col, y, cellDirt);
+    }
+    s2.world.set(col, 5, cellStone);
+    s2.world.set(col, 6, cellAir);
+    s2.y = 6;
+    s2.drawY = 6;
+    s2.stoneTimers[col + 5 * worldWidth] = 1.0;
+    s2.togglePillar();
+    expect(s2.stoneTimers, isEmpty);
+  });
 }
