@@ -148,12 +148,6 @@ class MinerSim extends ChangeNotifier {
   }
 
   SaveData snapshot() {
-    // Settle in-flight stones so nothing disappears.
-    for (final f in falling) {
-      final row = f.y.ceil();
-      if (world.base(f.x, row) == cellAir) world.set(f.x, row, cellStone);
-    }
-    falling.clear();
     data
       ..x = x
       ..y = y
@@ -161,7 +155,22 @@ class MinerSim extends ChangeNotifier {
       ..ladders = ladders
       ..pillars = pillars
       ..destroyers = destroyers;
-    return data;
+    if (falling.isEmpty) return data;
+    // Stones still in flight are saved where they will land, but the live
+    // world is left alone so they keep falling normally.
+    final mods = Map<int, int>.of(data.mods);
+    final landed = <int>{};
+    final order = falling.toList()..sort((a, b) => b.y.compareTo(a.y));
+    for (final f in order) {
+      var row = f.y.ceil();
+      while (_stoneCanEnter(f.x, row + 1) && !landed.contains(World.keyOf(f.x, row + 1))) {
+        row++;
+      }
+      final key = World.keyOf(f.x, row);
+      landed.add(key);
+      mods[key] = cellStone;
+    }
+    return data.withMods(mods);
   }
 
   void save() => onSave?.call(snapshot());
@@ -554,6 +563,9 @@ class MinerSim extends ChangeNotifier {
     // Lowest stones first so the ones above find their cell already free.
     expired.sort((a, b) => b.compareTo(a));
     for (final key in expired) {
+      // Releasing a lower stone re-arms the ones above it; this stone is being
+      // handled now, so drop any such timer or it would wobble again later.
+      stoneTimers.remove(key);
       final sx = key % worldWidth;
       final sy = key ~/ worldWidth;
       if (world.base(sx, sy) == cellStone && _stoneCanEnter(sx, sy + 1)) {

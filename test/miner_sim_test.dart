@@ -312,12 +312,48 @@ void main() {
       for (final f in s.falling) {
         if (f.y > maxY) maxY = f.y;
       }
+      // Once everything has landed nothing may start wobbling again.
+      if (maxY > 0 && s.falling.isEmpty) {
+        expect(s.stoneTimers, isEmpty);
+      }
     }
     expect(s.falling, isEmpty);
+    // Nothing left wobbling after the landing.
+    expect(s.stoneTimers, isEmpty);
     for (var y = 4; y <= 6; y++) {
       expect(s.world.base(col, y), cellStone);
     }
     expect(s.world.base(col, 3), cellAir);
     expect(maxY, lessThanOrEqualTo(6.0));
+  });
+
+  test('a stone that crushes the robot is not frozen mid-air by the death save', () {
+    final s = fresh();
+    const col = spawnX;
+    for (var y = 1; y <= 10; y++) {
+      s.world.set(col, y, cellDirt);
+    }
+    s.world.set(col, 3, cellStone);
+    for (var y = 4; y <= 9; y++) {
+      s.world.set(col, y, cellAir | flagLadder);
+    }
+    s.y = 8;
+    s.drawY = 8;
+    s.stoneTimers[col + 3 * worldWidth] = 0.1;
+    var saved = SaveData(seed: 0);
+    s.onSave = (d) => saved = SaveData.decode(d.encode())!;
+    var guard = 0;
+    while (s.phase == Phase.playing && guard++ < 600) {
+      s.update(0.016);
+    }
+    expect(s.deathCause, DeathCause.crushed);
+    // The saved world already has the stone resting on the floor.
+    expect(saved.mods[col + 9 * worldWidth], cellStone);
+    run(s, 3);
+    expect(s.falling, isEmpty);
+    expect(s.world.base(col, 9), cellStone);
+    for (var y = 3; y <= 8; y++) {
+      expect(s.world.base(col, y), cellAir);
+    }
   });
 }
